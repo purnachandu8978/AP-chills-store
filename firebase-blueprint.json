@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account record storing identity and role (farmer or owner; admin is stored separately in admins).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["farmer", "owner"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "district": { "type": "string", "maxLength": 80 },
+        "mandal": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "te"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "fullName", "email", "mobile", "district", "mandal", "village", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Farmer": {
+      "title": "Farmer",
+      "description": "Registered Andhra Pradesh chilli farmer profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "district": { "type": "string", "maxLength": 80 },
+        "mandal": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "te"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "mobile", "email", "district", "mandal", "village", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "StorageOwner": {
+      "title": "StorageOwner",
+      "description": "Registered cold storage, warehouse, or godown owner profile and verification state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "district": { "type": "string", "maxLength": 80 },
+        "mandal": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "verificationDocUrl": { "type": "string", "maxLength": 500 },
+        "verificationDocName": { "type": "string", "maxLength": 160 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "businessName", "mobile", "email", "district", "mandal", "village", "address", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "District": {
+      "title": "District",
+      "description": "Official Andhra Pradesh district record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "nameTe": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 16 },
+        "region": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "nameTe", "code", "region", "updatedAt"]
+    },
+    "Mandal": {
+      "title": "Mandal",
+      "description": "Official Andhra Pradesh mandal belonging to a district.",
+      "type": "object",
+      "properties": {
+        "districtName": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["districtName", "name", "updatedAt"]
+    },
+    "Village": {
+      "title": "Village",
+      "description": "Official Andhra Pradesh village belonging to a mandal.",
+      "type": "object",
+      "properties": {
+        "districtName": { "type": "string", "maxLength": 80 },
+        "mandalName": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 100 },
+        "pincode": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["districtName", "mandalName", "name", "pincode", "updatedAt"]
+    },
+    "ChilliStorage": {
+      "title": "ChilliStorage",
+      "description": "Chilli cold storage, warehouse, or godown listing with live capacity metrics and multi-photo gallery.",
+      "type": "object",
+      "properties": {
+        "storageId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storageName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerPhone": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "storageType": { "type": "string", "enum": ["Cold Storage", "Warehouse", "Godown"] },
+        "district": { "type": "string", "maxLength": 80 },
+        "mandal": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "fullAddress": { "type": "string", "maxLength": 350 },
+        "pincode": { "type": "string", "maxLength": 10 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "mapsPlaceId": { "type": "string", "maxLength": 200 },
+        "totalCapacity": { "type": "integer" },
+        "occupiedBags": { "type": "integer" },
+        "reservedBags": { "type": "integer" },
+        "availableBags": { "type": "integer" },
+        "dailyPricePerBag": { "type": "number" },
+        "monthlyPricePerBag": { "type": "number" },
+        "loadingCharges": { "type": "number" },
+        "unloadingCharges": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "facilities": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrls": { "type": "array" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "storageId", "ownerId", "storageName", "ownerName", "ownerPhone", "storageType",
+        "district", "mandal", "village", "fullAddress", "pincode",
+        "totalCapacity", "occupiedBags", "reservedBags", "availableBags",
+        "dailyPricePerBag", "monthlyPricePerBag", "loadingCharges", "unloadingCharges", "additionalCharges",
+        "facilities", "description", "imageUrls", "verificationStatus", "approvalStatus", "isSample", "createdAt", "updatedAt"
+      ]
+    },
+    "StorageAvailability": {
+      "title": "StorageAvailability",
+      "description": "Atomic availability snapshot synced with chilli_storages.",
+      "type": "object",
+      "properties": {
+        "storageId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "totalCapacity": { "type": "integer" },
+        "occupiedBags": { "type": "integer" },
+        "reservedBags": { "type": "integer" },
+        "availableBags": { "type": "integer" },
+        "status": { "type": "string", "enum": ["available", "limited", "full", "unverified"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storageId", "ownerId", "totalCapacity", "occupiedBags", "reservedBags", "availableBags", "status", "updatedAt"]
+    },
+    "StorageBooking": {
+      "title": "StorageBooking",
+      "description": "Farmer chilli bag storage booking request and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string", "maxLength": 128 },
+        "farmerName": { "type": "string", "maxLength": 120 },
+        "farmerPhone": { "type": "string", "maxLength": 16 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storageId": { "type": "string", "maxLength": 128 },
+        "storageName": { "type": "string", "maxLength": 160 },
+        "district": { "type": "string", "maxLength": 80 },
+        "mandal": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "bagsRequested": { "type": "integer" },
+        "actualBagsArrived": { "type": "integer" },
+        "storageDays": { "type": "integer" },
+        "dailyRentPerBag": { "type": "number" },
+        "loadingCharges": { "type": "number" },
+        "unloadingCharges": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "estimatedTotal": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Accepted", "Rejected", "Confirmed", "Arrived", "Completed", "Cancelled", "Expired"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "farmerId", "farmerName", "farmerPhone", "ownerId", "storageId", "storageName",
+        "district", "mandal", "village", "bagsRequested", "actualBagsArrived", "storageDays",
+        "dailyRentPerBag", "loadingCharges", "unloadingCharges", "additionalCharges", "estimatedTotal",
+        "status", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "StoragePayment": {
+      "title": "StoragePayment",
+      "description": "Storage rental payment record for a booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "farmerId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storageId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "recorded", "settled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "farmerId", "ownerId", "storageId", "amount", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "StorageReview": {
+      "title": "StorageReview",
+      "description": "Farmer rating and review for a storage facility.",
+      "type": "object",
+      "properties": {
+        "storageId": { "type": "string", "maxLength": 128 },
+        "farmerId": { "type": "string", "maxLength": 128 },
+        "farmerName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storageId", "farmerId", "farmerName", "rating", "comment", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time portal notification for farmers, owners, and admins.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["booking", "approval", "arrival", "system"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "title", "message", "type", "relatedId", "read", "createdAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Grievance or dispute submitted to platform administrators.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reporterRole": { "type": "string", "enum": ["farmer", "owner"] },
+        "storageId": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "reporterRole", "storageId", "subject", "description", "status", "adminNotes", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only governance and booking audit log.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with role restricted to farmer or owner."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin allowlist documents."
+    },
+    "/farmers/{farmerId}": {
+      "schema": { "$ref": "#/entities/Farmer" },
+      "description": "Registered chilli farmers."
+    },
+    "/storage_owners/{ownerId}": {
+      "schema": { "$ref": "#/entities/StorageOwner" },
+      "description": "Registered storage facility owners and verification statuses."
+    },
+    "/districts/{districtId}": {
+      "schema": { "$ref": "#/entities/District" },
+      "description": "Admin-managed Andhra Pradesh district records."
+    },
+    "/mandals/{mandalId}": {
+      "schema": { "$ref": "#/entities/Mandal" },
+      "description": "Admin-managed Andhra Pradesh mandal records."
+    },
+    "/villages/{villageId}": {
+      "schema": { "$ref": "#/entities/Village" },
+      "description": "Admin-managed Andhra Pradesh village records."
+    },
+    "/chilli_storages/{storageId}": {
+      "schema": { "$ref": "#/entities/ChilliStorage" },
+      "description": "Cold storage, warehouse, and godown listings with real-time bag availability."
+    },
+    "/storage_availability/{storageId}": {
+      "schema": { "$ref": "#/entities/StorageAvailability" },
+      "description": "Live availability snapshots synchronized atomically with chilli_storages."
+    },
+    "/storage_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/StorageBooking" },
+      "description": "Farmer booking requests and capacity reservation workflow."
+    },
+    "/storage_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/StoragePayment" },
+      "description": "Rental payment and billing records."
+    },
+    "/storage_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/StorageReview" },
+      "description": "Farmer facility reviews."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Targeted user notifications."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Farmer and owner complaints reviewed by admins."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable platform audit trail."
+    }
+  }
+}

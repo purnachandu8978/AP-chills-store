@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isValidImage() {
+      return request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+    function isValidDoc() {
+      return request.resource.size < 10 * 1024 * 1024 &&
+        (request.resource.contentType.matches('image/(jpeg|png|webp)') ||
+         request.resource.contentType == 'application/pdf');
+    }
+
+    // Storage facility photos: public read, owner-scoped safe image upload
+    match /storage_photos/{ownerId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == ownerId && isValidImage();
+    }
+
+    // Owner verification documents: private read (owner or admin), owner-scoped upload
+    match /verification_docs/{ownerId}/{fileName} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == ownerId ||
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'purnac2004@gmail.com'
+      );
+      allow write: if isSignedIn() && request.auth.uid == ownerId && isValidDoc();
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

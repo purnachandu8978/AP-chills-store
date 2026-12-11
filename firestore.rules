@@ -1,0 +1,708 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'purnac2004@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isNonNegInt(val) {
+      return val is int && val >= 0;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'role', 'fullName', 'email', 'mobile',
+        'district', 'mandal', 'village', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'role', 'fullName', 'email', 'mobile',
+        'district', 'mandal', 'village', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.role in ['farmer', 'owner'] &&
+      isStr(data.fullName, 2, 120) &&
+      isStr(data.email, 3, 180) &&
+      isStr(data.mobile, 10, 16) &&
+      isStr(data.district, 1, 80) &&
+      isStr(data.mandal, 1, 80) &&
+      isStr(data.village, 1, 100) &&
+      data.preferredLanguage in ['en', 'te'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isStr(data.email, 3, 180) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFarmer(data) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'mobile', 'email', 'district',
+        'mandal', 'village', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'fullName', 'mobile', 'email', 'district',
+        'mandal', 'village', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isStr(data.fullName, 2, 120) &&
+      isStr(data.mobile, 10, 16) &&
+      isStr(data.email, 3, 180) &&
+      isStr(data.district, 1, 80) &&
+      isStr(data.mandal, 1, 80) &&
+      isStr(data.village, 1, 100) &&
+      data.preferredLanguage in ['en', 'te'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStorageOwner(data) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'businessName', 'mobile', 'email',
+        'district', 'mandal', 'village', 'address', 'verificationStatus', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'fullName', 'businessName', 'mobile', 'email',
+        'district', 'mandal', 'village', 'address', 'verificationDocUrl',
+        'verificationDocName', 'verificationStatus', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isStr(data.fullName, 2, 120) &&
+      isStr(data.businessName, 2, 160) &&
+      isStr(data.mobile, 10, 16) &&
+      isStr(data.email, 3, 180) &&
+      isStr(data.district, 1, 80) &&
+      isStr(data.mandal, 1, 80) &&
+      isStr(data.village, 1, 100) &&
+      isStr(data.address, 3, 300) &&
+      (!('verificationDocUrl' in data) || isStr(data.verificationDocUrl, 0, 500)) &&
+      (!('verificationDocName' in data) || isStr(data.verificationDocName, 0, 160)) &&
+      data.verificationStatus in ['pending', 'verified', 'rejected'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDistrict(data) {
+      return data.keys().hasAll(['name', 'nameTe', 'code', 'region', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'nameTe', 'code', 'region', 'updatedAt']) &&
+        isStr(data.name, 2, 80) &&
+        isStr(data.nameTe, 1, 120) &&
+        isStr(data.code, 2, 16) &&
+        isStr(data.region, 2, 60) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMandal(data) {
+      return data.keys().hasAll(['districtName', 'name', 'updatedAt']) &&
+        data.keys().hasOnly(['districtName', 'name', 'updatedAt']) &&
+        isStr(data.districtName, 2, 80) &&
+        isStr(data.name, 2, 80) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVillage(data) {
+      return data.keys().hasAll(['districtName', 'mandalName', 'name', 'pincode', 'updatedAt']) &&
+        data.keys().hasOnly(['districtName', 'mandalName', 'name', 'pincode', 'updatedAt']) &&
+        isStr(data.districtName, 2, 80) &&
+        isStr(data.mandalName, 2, 80) &&
+        isStr(data.name, 2, 100) &&
+        isStr(data.pincode, 0, 10) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChilliStorage(data) {
+      return data.keys().hasAll([
+        'storageId', 'ownerId', 'storageName', 'ownerName', 'ownerPhone', 'storageType',
+        'district', 'mandal', 'village', 'fullAddress', 'pincode',
+        'totalCapacity', 'occupiedBags', 'reservedBags', 'availableBags',
+        'dailyPricePerBag', 'monthlyPricePerBag', 'loadingCharges', 'unloadingCharges', 'additionalCharges',
+        'facilities', 'description', 'imageUrls', 'verificationStatus', 'approvalStatus', 'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'storageId', 'ownerId', 'storageName', 'ownerName', 'ownerPhone', 'storageType',
+        'district', 'mandal', 'village', 'fullAddress', 'pincode',
+        'latitude', 'longitude', 'mapsPlaceId',
+        'totalCapacity', 'occupiedBags', 'reservedBags', 'availableBags',
+        'dailyPricePerBag', 'monthlyPricePerBag', 'loadingCharges', 'unloadingCharges', 'additionalCharges',
+        'facilities', 'description', 'imageUrls', 'verificationStatus', 'approvalStatus', 'isSample', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.storageId) &&
+      isValidId(data.ownerId) &&
+      isStr(data.storageName, 2, 160) &&
+      isStr(data.ownerName, 2, 120) &&
+      isStr(data.ownerPhone, 10, 16) &&
+      data.storageType in ['Cold Storage', 'Warehouse', 'Godown'] &&
+      isStr(data.district, 2, 80) &&
+      isStr(data.mandal, 2, 80) &&
+      isStr(data.village, 1, 100) &&
+      isStr(data.fullAddress, 3, 350) &&
+      isStr(data.pincode, 0, 10) &&
+      (!('latitude' in data) || data.latitude == null || ((data.latitude is float || data.latitude is int) && data.latitude >= 12 && data.latitude <= 20)) &&
+      (!('longitude' in data) || data.longitude == null || ((data.longitude is float || data.longitude is int) && data.longitude >= 76 && data.longitude <= 85)) &&
+      (!('mapsPlaceId' in data) || isStr(data.mapsPlaceId, 0, 200)) &&
+      isNonNegInt(data.totalCapacity) && data.totalCapacity <= 10000000 &&
+      isNonNegInt(data.occupiedBags) &&
+      isNonNegInt(data.reservedBags) &&
+      isNonNegInt(data.availableBags) &&
+      data.availableBags == data.totalCapacity - data.occupiedBags - data.reservedBags &&
+      isNonNegNum(data.dailyPricePerBag) && data.dailyPricePerBag <= 10000 &&
+      isNonNegNum(data.monthlyPricePerBag) && data.monthlyPricePerBag <= 300000 &&
+      isNonNegNum(data.loadingCharges) && data.loadingCharges <= 50000 &&
+      isNonNegNum(data.unloadingCharges) && data.unloadingCharges <= 50000 &&
+      isNonNegNum(data.additionalCharges) && data.additionalCharges <= 50000 &&
+      data.facilities is list && data.facilities.size() <= 20 &&
+      (data.facilities.size() == 0 || isStr(data.facilities[0], 1, 80)) &&
+      isStr(data.description, 0, 1000) &&
+      data.imageUrls is list && data.imageUrls.size() <= 8 &&
+      (data.imageUrls.size() == 0 || isStr(data.imageUrls[0], 1, 1200)) &&
+      data.verificationStatus in ['pending', 'verified', 'rejected'] &&
+      data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+      data.isSample is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStorageAvailability(data) {
+      return data.keys().hasAll([
+        'storageId', 'ownerId', 'totalCapacity', 'occupiedBags',
+        'reservedBags', 'availableBags', 'status', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'storageId', 'ownerId', 'totalCapacity', 'occupiedBags',
+        'reservedBags', 'availableBags', 'status', 'updatedAt'
+      ]) &&
+      isValidId(data.storageId) &&
+      isValidId(data.ownerId) &&
+      isNonNegInt(data.totalCapacity) &&
+      isNonNegInt(data.occupiedBags) &&
+      isNonNegInt(data.reservedBags) &&
+      isNonNegInt(data.availableBags) &&
+      data.availableBags == data.totalCapacity - data.occupiedBags - data.reservedBags &&
+      data.status in ['available', 'limited', 'full', 'unverified'] &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStorageBooking(data) {
+      return data.keys().hasAll([
+        'farmerId', 'farmerName', 'farmerPhone', 'ownerId', 'storageId', 'storageName',
+        'district', 'mandal', 'village', 'bagsRequested', 'actualBagsArrived', 'storageDays',
+        'dailyRentPerBag', 'loadingCharges', 'unloadingCharges', 'additionalCharges',
+        'estimatedTotal', 'status', 'notes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'farmerId', 'farmerName', 'farmerPhone', 'ownerId', 'storageId', 'storageName',
+        'district', 'mandal', 'village', 'bagsRequested', 'actualBagsArrived', 'storageDays',
+        'dailyRentPerBag', 'loadingCharges', 'unloadingCharges', 'additionalCharges',
+        'estimatedTotal', 'status', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.farmerId) &&
+      isStr(data.farmerName, 2, 120) &&
+      isStr(data.farmerPhone, 10, 16) &&
+      isValidId(data.ownerId) &&
+      isValidId(data.storageId) &&
+      isStr(data.storageName, 2, 160) &&
+      isStr(data.district, 2, 80) &&
+      isStr(data.mandal, 2, 80) &&
+      isStr(data.village, 1, 100) &&
+      data.bagsRequested is int && data.bagsRequested >= 1 && data.bagsRequested <= 1000000 &&
+      isNonNegInt(data.actualBagsArrived) && data.actualBagsArrived <= 1000000 &&
+      data.storageDays is int && data.storageDays >= 1 && data.storageDays <= 1095 &&
+      isNonNegNum(data.dailyRentPerBag) &&
+      isNonNegNum(data.loadingCharges) &&
+      isNonNegNum(data.unloadingCharges) &&
+      isNonNegNum(data.additionalCharges) &&
+      isNonNegNum(data.estimatedTotal) &&
+      data.status in ['Pending', 'Accepted', 'Rejected', 'Confirmed', 'Arrived', 'Completed', 'Cancelled', 'Expired'] &&
+      isStr(data.notes, 0, 400) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStoragePayment(data) {
+      return data.keys().hasAll([
+        'bookingId', 'farmerId', 'ownerId', 'storageId', 'amount', 'status', 'notes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'bookingId', 'farmerId', 'ownerId', 'storageId', 'amount', 'status', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.bookingId) &&
+      isValidId(data.farmerId) &&
+      isValidId(data.ownerId) &&
+      isValidId(data.storageId) &&
+      isNonNegNum(data.amount) &&
+      data.status in ['pending', 'recorded', 'settled'] &&
+      isStr(data.notes, 0, 300) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStorageReview(data) {
+      return data.keys().hasAll(['storageId', 'farmerId', 'farmerName', 'rating', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['storageId', 'farmerId', 'farmerName', 'rating', 'comment', 'createdAt']) &&
+        isValidId(data.storageId) &&
+        isValidId(data.farmerId) &&
+        isStr(data.farmerName, 2, 120) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        isStr(data.comment, 2, 600) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'senderId', 'title', 'message', 'type', 'relatedId', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['recipientId', 'senderId', 'title', 'message', 'type', 'relatedId', 'read', 'createdAt']) &&
+        isValidId(data.recipientId) &&
+        isValidId(data.senderId) &&
+        isStr(data.title, 2, 140) &&
+        isStr(data.message, 2, 500) &&
+        data.type in ['booking', 'approval', 'arrival', 'system'] &&
+        isStr(data.relatedId, 0, 128) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+        'reporterId', 'reporterName', 'reporterRole', 'storageId',
+        'subject', 'description', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'reporterId', 'reporterName', 'reporterRole', 'storageId',
+        'subject', 'description', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.reporterId) &&
+      isStr(data.reporterName, 2, 120) &&
+      data.reporterRole in ['farmer', 'owner'] &&
+      isStr(data.storageId, 0, 128) &&
+      isStr(data.subject, 3, 160) &&
+      isStr(data.description, 5, 1000) &&
+      data.status in ['open', 'in_review', 'resolved'] &&
+      isStr(data.adminNotes, 0, 500) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorId', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorId', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+        isValidId(data.actorId) &&
+        isStr(data.actorEmail, 3, 180) &&
+        isStr(data.action, 2, 80) &&
+        isStr(data.targetCollection, 2, 80) &&
+        isStr(data.targetId, 1, 128) &&
+        isStr(data.summary, 2, 400) &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Health check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Users (PII isolated to owner or admin; role cannot be escalated to admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'mobile', 'district', 'mandal', 'village', 'preferredLanguage', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admins (never self-assignable)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Farmers (PII isolated)
+    match /farmers/{farmerId} {
+      allow get: if isValidId(farmerId) && (isOwner(farmerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(farmerId) && isOwner(farmerId) &&
+        isValidFarmer(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(farmerId) && isValidFarmer(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(farmerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'mobile', 'district', 'mandal', 'village', 'preferredLanguage', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(farmerId) && isAdmin();
+    }
+
+    // Storage Owners (PII isolated; verificationStatus strictly admin-controlled)
+    match /storage_owners/{ownerId} {
+      allow get: if isValidId(ownerId) && (isOwner(ownerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(ownerId) && isOwner(ownerId) &&
+        isValidStorageOwner(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().verificationStatus == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(ownerId) && isValidStorageOwner(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(ownerId) &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'businessName', 'mobile', 'district', 'mandal', 'village',
+              'address', 'verificationDocUrl', 'verificationDocName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(ownerId) && isAdmin();
+    }
+
+    // Andhra Pradesh Administrative Location Collections (Public read, Admin write)
+    match /districts/{districtId} {
+      allow get: if isValidId(districtId);
+      allow list: if true;
+      allow create, update: if isValidId(districtId) && isAdmin() && isValidDistrict(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(districtId) && isAdmin();
+    }
+
+    match /mandals/{mandalId} {
+      allow get: if isValidId(mandalId);
+      allow list: if true;
+      allow create, update: if isValidId(mandalId) && isAdmin() && isValidMandal(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(mandalId) && isAdmin();
+    }
+
+    match /villages/{villageId} {
+      allow get: if isValidId(villageId);
+      allow list: if true;
+      allow create, update: if isValidId(villageId) && isAdmin() && isValidVillage(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(villageId) && isAdmin();
+    }
+
+    // Chilli Storage Facilities
+    match /chilli_storages/{storageId} {
+      allow get: if isValidId(storageId) && (
+        (existing().approvalStatus == 'approved' && existing().verificationStatus == 'verified') ||
+        isOwner(existing().ownerId) ||
+        isAdmin()
+      );
+      allow list: if (existing().approvalStatus == 'approved' && existing().verificationStatus == 'verified') ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(storageId) &&
+        isValidChilliStorage(incoming()) &&
+        incoming().storageId == storageId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().ownerId == request.auth.uid &&
+            incoming().approvalStatus == 'pending' &&
+            incoming().verificationStatus == 'pending' &&
+            incoming().isSample == false
+          )
+        );
+      allow update: if isVerifiedEmail() && isValidId(storageId) &&
+        isValidChilliStorage(incoming()) &&
+        incoming().storageId == storageId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(existing().ownerId) &&
+            incoming().approvalStatus == existing().approvalStatus &&
+            incoming().verificationStatus == (
+              'verificationStatus' in existing() ? existing().verificationStatus : (
+                existing().approvalStatus == 'approved' ? 'verified' : existing().approvalStatus
+              )
+            ) &&
+            incoming().isSample == existing().isSample &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'storageId', 'ownerName', 'storageName', 'storageType', 'ownerPhone',
+              'district', 'mandal', 'village', 'pincode', 'fullAddress',
+              'latitude', 'longitude', 'mapsPlaceId',
+              'totalCapacity', 'occupiedBags', 'reservedBags', 'availableBags',
+              'dailyPricePerBag', 'monthlyPricePerBag', 'loadingCharges', 'unloadingCharges',
+              'additionalCharges', 'facilities', 'description', 'imageUrls', 'verificationStatus', 'updatedAt',
+              'verifiedPhone', 'lat', 'lng', 'dailyRentPerBag', 'monthlyRentPerBag', 'photos'
+            ])
+          )
+        );
+      allow delete: if isValidId(storageId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // Live Storage Availability Mirror
+    match /storage_availability/{storageId} {
+      allow get: if isValidId(storageId);
+      allow list: if true;
+      allow create, update: if isVerifiedEmail() && isValidId(storageId) &&
+        isValidStorageAvailability(incoming()) &&
+        incoming().storageId == storageId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().ownerId == request.auth.uid
+        );
+      allow delete: if isValidId(storageId) && isAdmin();
+    }
+
+    // Chilli Storage Bookings (Action-Based Updates + Terminal State Locking)
+    match /storage_bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().farmerId == request.auth.uid ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().farmerId == request.auth.uid ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedEmail() && isValidId(bookingId) &&
+        isValidStorageBooking(incoming()) &&
+        incoming().farmerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().actualBagsArrived == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/chilli_storages/$(incoming().storageId)) &&
+        get(/databases/$(database)/documents/chilli_storages/$(incoming().storageId)).data.approvalStatus == 'approved' &&
+        get(/databases/$(database)/documents/chilli_storages/$(incoming().storageId)).data.verificationStatus == 'verified' &&
+        get(/databases/$(database)/documents/chilli_storages/$(incoming().storageId)).data.ownerId == incoming().ownerId;
+      allow update: if isVerifiedEmail() && isValidId(bookingId) &&
+        isValidStorageBooking(incoming()) &&
+        incoming().farmerId == existing().farmerId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().storageId == existing().storageId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            // Terminal State Lock for non-admins
+            !(existing().status in ['Rejected', 'Completed', 'Cancelled', 'Expired']) && (
+              // Action 1a: Farmer cancels Pending booking (no capacity reserved yet)
+              (
+                existing().farmerId == request.auth.uid &&
+                existing().status == 'Pending' &&
+                incoming().status == 'Cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action 1b: Farmer updates notes (e.g. cancellation request) on Accepted/Confirmed booking
+              (
+                existing().farmerId == request.auth.uid &&
+                existing().status in ['Accepted', 'Confirmed'] &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])
+              ) ||
+              // Action 2: Owner accepts or rejects pending request
+              (
+                existing().ownerId == request.auth.uid &&
+                existing().status == 'Pending' &&
+                incoming().status in ['Accepted', 'Rejected'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action 3: Owner confirms, expires, or cancels an accepted/confirmed booking
+              (
+                existing().ownerId == request.auth.uid &&
+                existing().status in ['Accepted', 'Confirmed'] &&
+                incoming().status in ['Confirmed', 'Cancelled', 'Expired'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action 4: Owner records actual bag arrival
+              (
+                existing().ownerId == request.auth.uid &&
+                existing().status in ['Accepted', 'Confirmed'] &&
+                incoming().status == 'Arrived' &&
+                incoming().actualBagsArrived >= 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'actualBagsArrived', 'updatedAt'])
+              ) ||
+              // Action 5: Owner records departure / completes storage stay
+              (
+                existing().ownerId == request.auth.uid &&
+                existing().status == 'Arrived' &&
+                incoming().status == 'Completed' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Storage Payments
+    match /storage_payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (
+        existing().farmerId == request.auth.uid ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().farmerId == request.auth.uid ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedEmail() && isValidId(paymentId) &&
+        isValidStoragePayment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/storage_bookings/$(incoming().bookingId)) && (
+          incoming().ownerId == request.auth.uid || isAdmin()
+        );
+      allow update: if isVerifiedEmail() && isValidId(paymentId) &&
+        isValidStoragePayment(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().farmerId == existing().farmerId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // Storage Reviews
+    match /storage_reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isVerifiedEmail() && isValidId(reviewId) &&
+        isValidStorageReview(incoming()) &&
+        incoming().farmerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/chilli_storages/$(incoming().storageId));
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && (isOwner(existing().farmerId) || isAdmin());
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedEmail() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().recipientId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && (existing().recipientId == request.auth.uid || isAdmin());
+    }
+
+    // Complaints
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isSignedIn() && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedEmail() && isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(complaintId) && isAdmin();
+    }
+
+    // Audit Logs (Append-only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

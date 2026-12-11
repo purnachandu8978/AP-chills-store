@@ -1,0 +1,6 @@
+{
+  "name": "AP Chilli Storage Network",
+  "description": "Statewide Andhra Pradesh platform connecting chilli farmers with verified cold storage facilities, warehouses, and godowns across all 26 districts.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
